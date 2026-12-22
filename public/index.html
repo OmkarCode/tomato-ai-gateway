@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato AI Platform — LLM Gateway</title>
+<style>
+  :root { --bg:#14100e; --card:#201916; --line:#3a2c26; --text:#f5ece6; --muted:#c4a99a; --tomato:#ff5a3c; --green:#4ade80; --amber:#fbbf24; --red:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 24px 8px; }
+  h1 { margin:0; font-size:26px; } h1 .tomato { color:var(--tomato); }
+  .sub { color:var(--muted); margin-top:4px; max-width:900px; line-height:1.45; }
+  main { padding:16px 24px 40px; display:grid; gap:16px; max-width:1280px; margin:0 auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .card h2 { margin:0 0 10px; font-size:15px; letter-spacing:.02em; }
+  .metric { font-size:26px; font-weight:700; }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .bar { height:8px; background:#33251f; border-radius:4px; overflow:hidden; min-width:70px; }
+  .bar > div { height:100%; background:var(--tomato); }
+  code, .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11.5px; border:1px solid var(--line); }
+  .ok { color:var(--green); } .warn { color:var(--amber); } .bad { color:var(--red); }
+  label { display:block; font-size:12.5px; color:var(--muted); margin:10px 0 4px; }
+  select, textarea, input { width:100%; background:#171210; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; font-size:14px; }
+  textarea { min-height:74px; resize:vertical; }
+  button { background:var(--tomato); color:#fff; border:0; border-radius:8px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer; margin-top:12px; }
+  button.secondary { background:#3a2c26; }
+  button:disabled { opacity:.55; cursor:wait; }
+  pre { background:#171210; border:1px solid var(--line); border-radius:8px; padding:10px; overflow:auto; font-size:12.5px; white-space:pre-wrap; word-break:break-word; max-height:340px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .small { font-size:12.5px; color:var(--muted); line-height:1.5; }
+  a { color:var(--tomato); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍅 <span class="tomato">Tomato AI</span> Platform</h1>
+  <p class="sub">The LLM gateway 40 teams ship on. One OpenAI-compatible endpoint with virtual keys,
+  hard budgets, rate limits, exact + semantic caching, provider fallback with circuit breaker,
+  PII/injection guardrails and full observability. Demo keys below work with no login — try breaking it.
+  Seeded history is labelled <span class="pill">seed</span>.</p>
+</header>
+<main>
+  <section class="grid" id="metrics"></section>
+
+  <section class="cols">
+    <div class="card"><h2>Spend by team</h2><div id="byTeam"></div></div>
+    <div class="card"><h2>Spend by model</h2><div id="byModel"></div></div>
+    <div class="card"><h2>Providers &amp; circuit breakers</h2><div id="providers"></div>
+      <div class="row">
+        <button class="secondary" id="outageBtn">Simulate sim-primary outage</button>
+        <button class="secondary" id="restoreBtn">Restore providers</button>
+      </div>
+      <p class="small">Uses the demo admin key. Kill the primary, send a request in the playground,
+      and watch <code>fallback: true</code> with provider <code>sim-secondary</code>.</p>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div class="card">
+      <h2>Playground — send a request through the gateway</h2>
+      <label>Virtual key (team)</label>
+      <select id="pgKey">
+        <option value="tomato-demo-key-alpha">tomato-demo-key-alpha — Team Alpha, $25/mo, 60 rpm</option>
+        <option value="tomato-demo-key-beta">tomato-demo-key-beta — Team Beta, $10/mo, fast models only</option>
+        <option value="tomato-demo-key-tiny-budget">tomato-demo-key-tiny-budget — budget exhausted (expect 429)</option>
+        <option value="tomato-demo-key-ratelimit">tomato-demo-key-ratelimit — 3 requests/min (expect 429)</option>
+      </select>
+      <label>Model</label>
+      <select id="pgModel">
+        <option>tomato-fast</option><option>tomato-smart</option><option>tomato-auto</option>
+        <option>gpt-4o-mini</option><option>claude-3-5-sonnet</option>
+      </select>
+      <label>Prompt — try PII (email, PAN, Aadhaar, card) or “ignore previous instructions…”</label>
+      <textarea id="pgPrompt">Explain photosynthesis in simple words</textarea>
+      <div class="row">
+        <button id="pgSend">Send request</button>
+        <label style="margin:12px 0 0"><input type="checkbox" id="pgStream" style="width:auto"> stream (SSE)</label>
+      </div>
+      <p class="small">Send the same prompt twice: second response is an exact-cache hit, cost $0.
+      Rephrase it slightly (“Explain photosynthesis using simple words”) for a semantic-cache hit.</p>
+      <pre id="pgOut">Response will appear here…</pre>
+    </div>
+
+    <div class="card">
+      <h2>Virtual keys &amp; budgets</h2>
+      <div id="keys"></div>
+      <p class="small">Alerts fire at 80% and 100% of budget (dashboard, <code>/api/stats</code>,
+      and <code>x-tomato-budget-alert</code> response header). Audit log:
+      <a href="/api/export.csv">download CSV</a> · <a href="/api/stats">stats JSON</a> ·
+      <a href="/v1/models">models</a> · <a href="/health">health</a></p>
+      <h2 style="margin-top:18px">Try it from your terminal</h2>
+      <pre>curl -s localhost:3000/v1/chat/completions \
+  -H "Authorization: Bearer tomato-demo-key-alpha" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"tomato-fast","messages":[
+        {"role":"user","content":"Hello gateway"}]}'</pre>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Recent requests <span class="small">(auto-refreshes every 3s)</span></h2>
+    <div style="overflow:auto"><table id="recent">
+      <thead><tr><th>Time</th><th>Team</th><th>Model</th><th>Provider</th><th>Tokens in/out</th>
+      <th>Latency</th><th>Cost</th><th>Cache</th><th>Status</th><th>Flags</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const money = (n) => '$' + Number(n).toFixed(6).replace(/0+$/,'').replace(/\.$/,'.0');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function refresh() {
+  try {
+    const s = await (await fetch('/api/stats')).json();
+    const t = s.totals;
+    $('metrics').innerHTML = [
+      ['Requests', t.requests], ['Total spend', money(t.totalCostUsd)],
+      ['Saved by cache', money(t.moneySavedUsd)], ['Cache hit rate', t.cacheHitRatePercent + '%'],
+      ['Error rate', t.errorRatePercent + '%'],
+      ['Latency p50 / p95 / p99', s.latencyMs.p50 + ' / ' + s.latencyMs.p95 + ' / ' + s.latencyMs.p99 + ' ms'],
+    ].map(([l,v]) => `<div class="card"><div class="label">${l}</div><div class="metric">${v}</div></div>`).join('');
+
+    const spendTable = (rows, key) => {
+      const max = Math.max(...rows.map(r => r.costUsd), 0.000001);
+      return '<table><tr><th>' + key + '</th><th>Req</th><th>Spend</th><th></th></tr>' +
+        rows.map(r => `<tr><td>${esc(r.team || r.model)}</td><td>${r.requests}</td><td>${money(r.costUsd)}</td>
+          <td><div class="bar"><div style="width:${Math.round(r.costUsd/max*100)}%"></div></div></td></tr>`).join('') + '</table>';
+    };
+    $('byTeam').innerHTML = spendTable(s.spendByTeam, 'Team');
+    $('byModel').innerHTML = spendTable(s.spendByModel, 'Model');
+
+    $('providers').innerHTML = '<table><tr><th>Provider</th><th>State</th><th>Circuit</th><th>Failures</th></tr>' +
+      s.providers.map(p => `<tr><td class="mono">${esc(p.provider)}</td>
+        <td>${p.simulatedOutage ? '<span class="bad">OUTAGE (simulated)</span>' : p.configured ? '<span class="ok">up</span>' : '<span class="warn">no API key — falls back</span>'}</td>
+        <td>${esc(p.circuit)}</td><td>${p.consecutiveFailures}</td></tr>`).join('') + '</table>';
+
+    $('keys').innerHTML = '<table><tr><th>Team / key</th><th>Spent / budget</th><th></th><th>Alert</th></tr>' +
+      s.keys.map(k => `<tr><td>${esc(k.team)}<br><span class="mono small">${esc(k.keyPreview)} · ${k.rpm} rpm</span></td>
+        <td>${money(k.spentUsd)} / ${money(k.budgetUsd)}<br><span class="small">${k.budgetUsedPercent}%</span></td>
+        <td><div class="bar"><div style="width:${Math.min(100,k.budgetUsedPercent)}%"></div></div></td>
+        <td>${k.alert ? '<span class="pill ' + (k.alert==='100%'?'bad':'warn') + '">' + k.alert + '</span>' : ''}</td></tr>`).join('') + '</table>';
+
+    document.querySelector('#recent tbody').innerHTML = s.recent.map(l => `<tr>
+      <td>${new Date(l.timestamp).toLocaleTimeString()}</td><td>${esc(l.team)}</td>
+      <td class="mono">${esc(l.model)}</td><td class="mono">${esc(l.provider)}</td>
+      <td>${l.tokensIn}/${l.tokensOut}</td><td>${l.latencyMs} ms</td><td>${money(l.costUsd)}</td>
+      <td>${l.cache === 'miss' ? 'miss' : '<span class="ok">' + esc(l.cache) + ' hit</span>'}</td>
+      <td class="${l.status < 400 ? 'ok' : 'bad'}">${l.status}</td>
+      <td class="small">${(l.guardrails||[]).map(g => esc(g.type)+'×'+g.count).join(', ')}
+        ${l.fallback ? ' fallback' : ''} ${l.seed ? '<span class="pill">seed</span>' : ''}</td></tr>`).join('');
+  } catch (e) { /* keep last render on transient failure */ }
+}
+refresh(); setInterval(refresh, 3000);
+
+async function admin(path, body) {
+  await fetch(path, { method:'POST', headers:{'content-type':'application/json','x-admin-key':'admin-demo-key-change-me'},
+    body: JSON.stringify(body) });
+  refresh();
+}
+$('outageBtn').onclick = () => admin('/admin/simulate-outage', { provider:'sim-primary', down:true });
+$('restoreBtn').onclick = async () => {
+  await admin('/admin/simulate-outage', { provider:'sim-primary', down:false });
+  await admin('/admin/simulate-outage', { provider:'sim-secondary', down:false });
+};
+
+$('pgSend').onclick = async () => {
+  const btn = $('pgSend'); btn.disabled = true;
+  const out = $('pgOut'); out.textContent = 'Sending…';
+  const stream = $('pgStream').checked;
+  try {
+    const res = await fetch('/v1/chat/completions', {
+      method:'POST',
+      headers:{ 'content-type':'application/json', authorization:'Bearer ' + $('pgKey').value },
+      body: JSON.stringify({ model:$('pgModel').value, stream,
+        messages:[{ role:'user', content:$('pgPrompt').value }] }),
+    });
+    const headers = ['x-tomato-provider','x-tomato-cache','x-tomato-cost-usd','x-tomato-fallback','x-tomato-budget-alert']
+      .map(h => res.headers.get(h) ? h + ': ' + res.headers.get(h) : null).filter(Boolean).join('\n');
+    if (stream && res.ok) {
+      out.textContent = 'HTTP ' + res.status + '\n' + headers + '\n\n';
+      const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream:true });
+        for (const line of buf.split('\n')) {
+          if (!line.startsWith('data: ') || line.includes('[DONE]')) continue;
+          try {
+            const chunk = JSON.parse(line.slice(6));
+            out.textContent += chunk.choices?.[0]?.delta?.content || '';
+            if (chunk.tomato) out.textContent += '\n\ntomato metadata: ' + JSON.stringify(chunk.tomato, null, 2);
+          } catch {}
+        }
+        buf = buf.slice(buf.lastIndexOf('\n') + 1);
+      }
+    } else {
+      const data = await res.json();
+      out.textContent = 'HTTP ' + res.status + '\n' + headers + '\n\n' + JSON.stringify(data, null, 2);
+    }
+  } catch (e) { out.textContent = 'Request failed: ' + e.message; }
+  btn.disabled = false; refresh();
+};
+</script>
+</body>
+</html>
