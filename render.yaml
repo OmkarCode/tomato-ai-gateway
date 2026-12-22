@@ -1,0 +1,18 @@
+# Render free-tier deployment: push this repo to GitHub, then
+# Render dashboard -> New -> Blueprint -> select the repo.
+# Or simply: New -> Web Service -> build command empty -> start: node server.js
+services:
+  - type: web
+    name: tomato-ai-gateway
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: ADMIN_KEY
+        value: admin-demo-key-change-me
+      # Optional: set real provider keys in the Render dashboard.
+      # - key: OPENAI_API_KEY
+      #   sync: false
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false

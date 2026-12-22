@@ -1,0 +1,13 @@
+{
+  "name": "tomato-ai-gateway",
+  "version": "1.0.0",
+  "description": "Tomato AI Platform — OpenAI-compatible LLM gateway for 40 teams. Zero dependencies, Node 24 builtins only.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js",
+    "loadtest": "node loadtest.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
